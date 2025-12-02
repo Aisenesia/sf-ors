@@ -43,7 +43,7 @@ def main():
     
     # 2. Graph Generation (Mesh)
     print("Generating Mesh Graph...")
-    graph = skeletonizer.create_mesh_graph(binary_mask, grid_step=20)
+    graph = skeletonizer.create_mesh_graph(binary_mask, max_nodes=100)
     print(f"Graph Nodes: {len(graph.nodes)}, Edges: {len(graph.edges)}")
     
     # 3. Feature Extraction

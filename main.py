@@ -49,7 +49,7 @@ def main():
         binary_mask, segmented_img = preprocessor.fast_segment_image(frame)
         
         # 2. Graph (Mesh)
-        graph = skeletonizer.create_mesh_graph(binary_mask, grid_step=20)
+        graph = skeletonizer.create_mesh_graph(binary_mask, max_nodes=100)
         
         # 3. Features
         kps, desc = feature_engine.extract_features(frame, mask=binary_mask)
