@@ -1,0 +1,9 @@
+train: train/images
+val: val/images
+test: test/images
+nc: 4
+names:
+- Green Light
+- Red Light
+- Speed Limit 20
+- Stop

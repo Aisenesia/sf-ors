@@ -3,3 +3,5 @@ scikit-image
 networkx
 numpy
 matplotlib
+scipy
+pyyaml

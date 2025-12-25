@@ -1,96 +1,99 @@
 import numpy as np
 import cv2
 import networkx as nx
+from scipy import ndimage
+from skimage.morphology import skeletonize
 
 class Skeletonizer:
     def __init__(self):
         pass
 
-    def create_mesh_graph(self, binary_mask, max_nodes=100):
+    def create_mesh_graph(self, binary_mask):
         """
-        Creates a flexible mesh graph using Delaunay Triangulation on feature points.
+        Creates a graph using morphological skeleton and contour-based approach.
+        More robust to rotation and scale changes.
         """
         h, w = binary_mask.shape
         G = nx.Graph()
         
-        # 1. Detect Feature Points (Corners) inside the mask
-        # We use goodFeaturesToTrack to find stable points
-        corners = cv2.goodFeaturesToTrack(binary_mask, maxCorners=max_nodes, qualityLevel=0.01, minDistance=10)
+        # Normalize mask
+        mask_norm = (binary_mask > 0).astype(np.uint8)
         
-        points = []
-        if corners is not None:
-            for i in range(corners.shape[0]):
-                x, y = corners[i, 0]
-                points.append((int(x), int(y)))
-                
-        # If not enough points, add some grid points to ensure coverage
-        if len(points) < 10:
-            grid_step = 40
-            ys = range(grid_step // 2, h, grid_step)
-            xs = range(grid_step // 2, w, grid_step)
-            for y in ys:
-                for x in xs:
-                    if binary_mask[y, x] > 0:
-                        points.append((int(x), int(y)))
-                        
-        # Add nodes to graph
-        # We map coordinate tuple -> node ID
+        if mask_norm.sum() < 10:
+            return G  # Empty mask
+        
+        # Method 1: Use contour approximation for shape structure
+        contours, _ = cv2.findContours(mask_norm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        if not contours:
+            return G
+        
+        # Get the largest contour
+        main_contour = max(contours, key=cv2.contourArea)
+        
+        # Approximate contour to reduce points while preserving shape
+        epsilon = 0.02 * cv2.arcLength(main_contour, True)
+        approx = cv2.approxPolyDP(main_contour, epsilon, True)
+        
+        # Add contour points as nodes
         coord_to_id = {}
-        for i, pt in enumerate(points):
-            G.add_node(i, pos=pt)
-            coord_to_id[pt] = i
-            
-        # 2. Delaunay Triangulation
-        rect = (0, 0, w, h)
-        subdiv = cv2.Subdiv2D(rect)
+        for i, pt in enumerate(approx):
+            x, y = int(pt[0][0]), int(pt[0][1])
+            G.add_node(i, pos=(x, y), node_type='contour')
+            coord_to_id[(x, y)] = i
         
-        for pt in points:
-            subdiv.insert(pt)
-            
-        triangleList = subdiv.getTriangleList()
+        # Connect contour points in sequence (creates the outline)
+        for i in range(len(approx)):
+            u = i
+            v = (i + 1) % len(approx)
+            pos_u = G.nodes[u]['pos']
+            pos_v = G.nodes[v]['pos']
+            dist = float(np.sqrt((pos_u[0] - pos_v[0])**2 + (pos_u[1] - pos_v[1])**2))
+            G.add_edge(u, v, weight=dist, edge_type='boundary')
         
-        # 3. Create Edges from Triangles
-        for t in triangleList:
-            pts = [(t[0], t[1]), (t[2], t[3]), (t[4], t[5])]
+        # Method 2: Add skeleton-based internal structure
+        try:
+            # Create skeleton
+            skeleton = skeletonize(mask_norm)
             
-            # Check if points are valid nodes (sometimes Subdiv2D returns points outside)
-            # And check if edges are within mask
+            # Find junction and endpoint pixels
+            kernel = np.ones((3, 3), np.uint8)
+            skeleton_dilated = cv2.dilate(skeleton.astype(np.uint8), kernel, iterations=1)
             
-            # Helper to find node ID
-            def get_id(p):
-                # Find closest node (Subdiv2D might return slightly floaty coords)
-                # But since we inserted ints, it should be close.
-                # Let's just look for exact match or closest
-                best_dist = 100
-                best_id = -1
-                for pt_coord, pid in coord_to_id.items():
-                    dist = abs(pt_coord[0] - p[0]) + abs(pt_coord[1] - p[1])
-                    if dist < 1.0: # Tolerance
-                        return pid
-                return -1
-
-            p_ids = [get_id(p) for p in pts]
+            # Sample key points from skeleton
+            skel_points = np.column_stack(np.where(skeleton > 0))
             
-            # Connect 0-1, 1-2, 2-0
-            for i in range(3):
-                u = p_ids[i]
-                v = p_ids[(i+1)%3]
+            if len(skel_points) > 5:
+                # Sample every Nth point to avoid too dense graph
+                step = max(1, len(skel_points) // 15)
+                sampled = skel_points[::step]
                 
-                if u != -1 and v != -1 and u != v:
-                    # Check if edge is valid (midpoint in mask)
-                    pos_u = G.nodes[u]['pos']
-                    pos_v = G.nodes[v]['pos']
-                    
-                    mid_x = int((pos_u[0] + pos_v[0]) / 2)
-                    mid_y = int((pos_u[1] + pos_v[1]) / 2)
-                    
-                    if 0 <= mid_x < w and 0 <= mid_y < h:
-                        if binary_mask[mid_y, mid_x] > 0:
-                            dist = float(np.sqrt((pos_u[0]-pos_v[0])**2 + (pos_u[1]-pos_v[1])**2))
-                            # Filter very long edges (concavity)
-                            if dist < w * 0.5: 
-                                G.add_edge(u, v, weight=dist)
-
+                node_offset = len(G.nodes)
+                for i, (y, x) in enumerate(sampled):
+                    node_id = node_offset + i
+                    G.add_node(node_id, pos=(int(x), int(y)), node_type='skeleton')
+                
+                # Connect nearby skeleton nodes
+                skeleton_nodes = [n for n in G.nodes if G.nodes[n].get('node_type') == 'skeleton']
+                for i, n1 in enumerate(skeleton_nodes):
+                    pos1 = G.nodes[n1]['pos']
+                    for n2 in skeleton_nodes[i+1:]:
+                        pos2 = G.nodes[n2]['pos']
+                        dist = np.sqrt((pos1[0] - pos2[0])**2 + (pos1[1] - pos2[1])**2)
+                        
+                        # Connect if within reasonable distance
+                        if dist < min(w, h) * 0.3:
+                            G.add_edge(n1, n2, weight=float(dist), edge_type='internal')
+        except:
+            pass  # Skip skeleton if it fails
+        
+        # Normalize edge weights (important for scale invariance)
+        if len(G.edges) > 0:
+            max_weight = max([G.edges[e]['weight'] for e in G.edges])
+            if max_weight > 0:
+                for e in G.edges:
+                    G.edges[e]['weight_normalized'] = G.edges[e]['weight'] / max_weight
+        
         return G
 
     def visualize_graph(self, image, graph):

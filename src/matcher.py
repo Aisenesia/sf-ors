@@ -1,61 +1,157 @@
 import networkx as nx
 import numpy as np
+import cv2
 from src.feature_engine import FeatureEngine
 
 class Matcher:
     def __init__(self):
         self.feature_engine = FeatureEngine()
 
+    def compute_graph_features(self, G):
+        """
+        Extract rotation and scale invariant graph features.
+        """
+        if len(G.nodes) == 0:
+            return None
+        
+        features = {}
+        
+        # Basic counts (normalized)
+        features['num_nodes'] = len(G.nodes)
+        features['num_edges'] = len(G.edges)
+        
+        # Degree distribution (shape signature)
+        degrees = [G.degree(n) for n in G.nodes]
+        if degrees:
+            features['avg_degree'] = np.mean(degrees)
+            features['max_degree'] = np.max(degrees)
+            features['degree_std'] = np.std(degrees)
+            
+            # Degree histogram (normalized)
+            hist, _ = np.histogram(degrees, bins=5, range=(0, max(degrees)+1))
+            features['degree_hist'] = hist / (len(degrees) + 1e-6)
+        
+        # Edge weight statistics (normalized)
+        if len(G.edges) > 0:
+            weights = [G.edges[e].get('weight_normalized', 1.0) for e in G.edges]
+            features['avg_edge_weight'] = np.mean(weights)
+            features['edge_weight_std'] = np.std(weights)
+        
+        # Graph density
+        if len(G.nodes) > 1:
+            features['density'] = nx.density(G)
+        else:
+            features['density'] = 0.0
+        
+        # Clustering coefficient (measure of local connectivity)
+        try:
+            features['clustering'] = nx.average_clustering(G)
+        except:
+            features['clustering'] = 0.0
+        
+        return features
+
     def match_graphs(self, G1, G2):
         """
-        Computes a similarity score between two graphs.
-        Returns a score between 0.0 (no match) and 1.0 (perfect match).
+        Improved graph matching using structural features.
         """
-        # Simple heuristic for now:
-        # Compare node count and edge count
-        n1, e1 = len(G1.nodes), len(G1.edges)
-        n2, e2 = len(G2.nodes), len(G2.edges)
+        f1 = self.compute_graph_features(G1)
+        f2 = self.compute_graph_features(G2)
         
-        if n1 == 0 and n2 == 0:
-            return 1.0
-        if n1 == 0 or n2 == 0:
+        if f1 is None or f2 is None:
             return 0.0
-            
-        # Normalized difference
-        n_diff = abs(n1 - n2) / max(n1, n2)
-        e_diff = abs(e1 - e2) / max(e1, e2) if max(e1, e2) > 0 else 0
         
-        # Score (1.0 is perfect)
-        score = 1.0 - (0.5 * n_diff + 0.5 * e_diff)
-        return max(0.0, score)
+        scores = []
+        
+        # Compare node/edge counts with tolerance
+        if max(f1['num_nodes'], f2['num_nodes']) > 0:
+            node_sim = 1.0 - min(1.0, abs(f1['num_nodes'] - f2['num_nodes']) / max(f1['num_nodes'], f2['num_nodes']))
+            scores.append(node_sim)
+        
+        if max(f1['num_edges'], f2['num_edges']) > 0:
+            edge_sim = 1.0 - min(1.0, abs(f1['num_edges'] - f2['num_edges']) / max(f1['num_edges'], f2['num_edges']))
+            scores.append(edge_sim)
+        
+        # Compare degree distribution (important for shape)
+        if 'degree_hist' in f1 and 'degree_hist' in f2:
+            # Use histogram intersection
+            hist_sim = np.minimum(f1['degree_hist'], f2['degree_hist']).sum()
+            scores.append(hist_sim)
+        
+        # Compare average degree
+        if f1.get('avg_degree', 0) > 0 or f2.get('avg_degree', 0) > 0:
+            max_deg = max(f1.get('avg_degree', 0), f2.get('avg_degree', 0))
+            if max_deg > 0:
+                deg_sim = 1.0 - min(1.0, abs(f1.get('avg_degree', 0) - f2.get('avg_degree', 0)) / max_deg)
+                scores.append(deg_sim)
+        
+        # Compare density
+        density_sim = 1.0 - abs(f1['density'] - f2['density'])
+        scores.append(max(0.0, density_sim))
+        
+        # Compare clustering
+        clustering_sim = 1.0 - abs(f1['clustering'] - f2['clustering'])
+        scores.append(max(0.0, clustering_sim))
+        
+        if not scores:
+            return 0.0
+        
+        # Weighted average of all similarity scores
+        return np.mean(scores)
 
     def match_features(self, desc1, desc2):
         """
-        Computes feature similarity score.
+        Improved feature matching with ratio test and better scoring.
         """
         if desc1 is None or desc2 is None:
             return 0.0
-            
-        matches = self.feature_engine.match_features(desc1, desc2)
         
-        if not matches:
+        if len(desc1) < 2 or len(desc2) < 2:
             return 0.0
-            
-        # Score based on number of good matches
-        # Heuristic: If > 10 good matches, high score.
-        # Or ratio of matches to total keypoints.
         
-        # Let's use average distance of top matches
-        # For ORB, good matches usually have distance < 50-60
+        # Use BFMatcher with k=2 for ratio test
+        bf = cv2.BFMatcher(cv2.NORM_HAMMING)
         
-        good_matches = [m for m in matches if m.distance < 60]
+        try:
+            matches = bf.knnMatch(desc1, desc2, k=2)
+        except:
+            return 0.0
+        
+        # Apply Lowe's ratio test
+        good_matches = []
+        for match_pair in matches:
+            if len(match_pair) == 2:
+                m, n = match_pair
+                # Ratio test: best match should be significantly better than second best
+                if m.distance < 0.75 * n.distance:
+                    good_matches.append(m)
+        
+        if len(good_matches) == 0:
+            return 0.0
+        
+        # Score based on:
+        # 1. Number of good matches
+        # 2. Average quality of matches
+        # 3. Ratio to total features
+        
         num_good = len(good_matches)
+        avg_distance = np.mean([m.distance for m in good_matches])
         
-        # If we have many good matches, score is high.
-        # Let's say 20 good matches is a perfect score (1.0)
-        score = min(1.0, num_good / 20.0)
+        # Normalize distance (ORB descriptors have max distance of 256)
+        quality_score = 1.0 - min(1.0, avg_distance / 100.0)
         
-        return score
+        # Normalize by number of matches (more matches = better)
+        # Expect at least 10 good matches for high confidence
+        quantity_score = min(1.0, num_good / 15.0)
+        
+        # Coverage score (what percentage of features matched)
+        coverage = num_good / min(len(desc1), len(desc2))
+        coverage_score = min(1.0, coverage * 2.0)  # Boost if >50% matched
+        
+        # Weighted combination
+        final_score = 0.4 * quality_score + 0.4 * quantity_score + 0.2 * coverage_score
+        
+        return final_score
 
     def compare(self, query_data, saved_model):
         """
@@ -71,13 +167,20 @@ class Matcher:
         q_graph, q_desc = query_data
         s_meta, s_graph, s_kps, s_desc = saved_model
         
-        # 1. Graph Score
+        # 1. Graph Score (Structure)
         graph_score = self.match_graphs(q_graph, s_graph)
         
-        # 2. Feature Score
+        # 2. Feature Score (Texture/Details)
         feature_score = self.match_features(q_desc, s_desc)
         
-        # Weighted Average (from readme: 0.6 Shape, 0.4 Texture)
-        final_score = (0.6 * graph_score) + (0.4 * feature_score)
+        # Adjust weights: Features are often more reliable than simplified graph
+        # If either score is very low, reduce overall confidence
+        if graph_score < 0.2 or feature_score < 0.2:
+            # Likely not a match
+            final_score = min(graph_score, feature_score) * 0.5
+        else:
+            # Both have reasonable scores, combine them
+            # Give slightly more weight to features for better discrimination
+            final_score = (0.45 * graph_score) + (0.55 * feature_score)
         
         return final_score

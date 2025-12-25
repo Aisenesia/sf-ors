@@ -2,15 +2,17 @@ import cv2
 import os
 import glob
 import argparse
+import numpy as np
 from src.preprocessor import Preprocessor
 from src.skeletonizer import Skeletonizer
 from src.feature_engine import FeatureEngine
 from src.matcher import Matcher
-from src.utils import load_object
+from src.utils import load_object, load_yolo_dataset
 
 def main():
     parser = argparse.ArgumentParser(description="Run SF-ORS Inference")
     parser.add_argument("--image", help="Path to query image. If not provided, uses webcam.")
+    parser.add_argument("--yolo", help="Path to YOLO dataset (folder or .yaml file) for batch evaluation")
     parser.add_argument("--models", default="data/trained_models", help="Directory of trained models")
     args = parser.parse_args()
     
@@ -48,11 +50,12 @@ def main():
         # Use fast segmentation (Thresholding) instead of GrabCut
         binary_mask, segmented_img = preprocessor.fast_segment_image(frame)
         
-        # 2. Graph (Mesh)
-        graph = skeletonizer.create_mesh_graph(binary_mask, max_nodes=100)
-        
-        # 3. Features
+        # 2. Features
         kps, desc = feature_engine.extract_features(frame, mask=binary_mask)
+        
+        # 3. Graph (Mesh)
+        # Use keypoints to build graph
+        graph = skeletonizer.create_mesh_graph(binary_mask)
         
         # 4. Match
         best_score = 0
@@ -67,6 +70,89 @@ def main():
         
         return best_label, best_score, segmented_img, graph, frame
 
+    if args.yolo:
+        # YOLO dataset batch evaluation mode
+        print("\n=== YOLO Dataset Evaluation Mode ===")
+        try:
+            dataset, class_names = load_yolo_dataset(args.yolo)
+        except Exception as e:
+            print(f"Error loading YOLO dataset: {e}")
+            return
+        
+        if not dataset:
+            print("No data found in YOLO dataset.")
+            return
+        
+        print(f"\nEvaluating {len(dataset)} objects...\n")
+        
+        # Statistics
+        total = len(dataset)
+        correct = 0
+        results_by_class = {}
+        
+        for i, data in enumerate(dataset):
+            # Use the mask from YOLO bbox for segmentation
+            frame = data['image']
+            mask = data['mask']
+            
+            # Resize for speed
+            frame = preprocessor.resize_keep_aspect_ratio(frame, target_width=500)
+            
+            # Resize mask accordingly
+            scale = frame.shape[1] / data['image'].shape[1]
+            mask = cv2.resize(mask, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+            
+            # Extract features using the YOLO mask
+            kps, desc = feature_engine.extract_features(frame, mask=mask)
+            
+            # Build graph
+            graph = skeletonizer.create_mesh_graph(mask)
+            
+            # Match against models
+            best_score = 0
+            best_label = "Unknown"
+            
+            if models:
+                for model in models:
+                    score = matcher.compare((graph, desc), model)
+                    if score > best_score:
+                        best_score = score
+                        best_label = model[0]['label']
+            
+            # Check if prediction is correct
+            ground_truth = data['class_name']
+            is_correct = (best_label.lower() == ground_truth.lower())
+            
+            if is_correct:
+                correct += 1
+            
+            # Track per-class results
+            if ground_truth not in results_by_class:
+                results_by_class[ground_truth] = {'total': 0, 'correct': 0}
+            results_by_class[ground_truth]['total'] += 1
+            if is_correct:
+                results_by_class[ground_truth]['correct'] += 1
+            
+            # Print result
+            status = "✓" if is_correct else "✗"
+            print(f"[{i+1}/{total}] {status} GT: {ground_truth:15s} | Pred: {best_label:15s} | Conf: {best_score:.3f}")
+        
+        # Print summary
+        print("\n" + "="*60)
+        print("EVALUATION SUMMARY")
+        print("="*60)
+        accuracy = (correct / total) * 100
+        print(f"Overall Accuracy: {correct}/{total} ({accuracy:.2f}%)\n")
+        
+        print("Per-Class Results:")
+        for class_name in sorted(results_by_class.keys()):
+            stats = results_by_class[class_name]
+            class_acc = (stats['correct'] / stats['total']) * 100
+            print(f"  {class_name:20s}: {stats['correct']:3d}/{stats['total']:3d} ({class_acc:5.2f}%)")
+        print("="*60)
+        
+        return
+    
     if args.image:
         # Single image mode
         frame = cv2.imread(args.image)
