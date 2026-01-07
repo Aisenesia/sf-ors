@@ -7,7 +7,7 @@ from src.preprocessor import Preprocessor
 from src.skeletonizer import Skeletonizer
 from src.feature_engine import FeatureEngine
 from src.matcher import Matcher
-from src.utils import load_object, load_yolo_dataset
+from src.utils import load_object, load_yolo_dataset, create_label_mapping, labels_match
 
 def main():
     parser = argparse.ArgumentParser(description="Run SF-ORS Inference")
@@ -83,6 +83,9 @@ def main():
             print("No data found in YOLO dataset.")
             return
         
+        # Create label mapping for flexible matching
+        label_mapping = create_label_mapping(class_names)
+        
         print(f"\nEvaluating {len(dataset)} objects...\n")
         
         # Statistics
@@ -121,7 +124,7 @@ def main():
             
             # Check if prediction is correct
             ground_truth = data['class_name']
-            is_correct = (best_label.lower() == ground_truth.lower())
+            is_correct = labels_match(best_label, ground_truth, label_mapping)
             
             if is_correct:
                 correct += 1
@@ -134,7 +137,7 @@ def main():
                 results_by_class[ground_truth]['correct'] += 1
             
             # Print result
-            status = "✓" if is_correct else "✗"
+            status = "[OK]" if is_correct else "[XX]"
             print(f"[{i+1}/{total}] {status} GT: {ground_truth:15s} | Pred: {best_label:15s} | Conf: {best_score:.3f}")
         
         # Print summary

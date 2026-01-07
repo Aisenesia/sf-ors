@@ -6,6 +6,7 @@ import cv2
 import os
 import glob
 import yaml
+import re
 
 class NumpyEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -16,6 +17,78 @@ class NumpyEncoder(json.JSONEncoder):
         if isinstance(obj, np.ndarray):
             return obj.tolist()
         return super(NumpyEncoder, self).default(obj)
+
+def normalize_label(label):
+    """
+    Normalize label for comparison.
+    Handles variations like:
+    - "Green Light" -> "green_light"
+    - "class_0" -> "green_light" (if in mapping)
+    - "Red Light" -> "red_light"
+    """
+    if not label:
+        return ""
+    
+    # Convert to lowercase and replace spaces with underscores
+    normalized = label.lower().strip().replace(" ", "_")
+    
+    return normalized
+
+def create_label_mapping(class_names):
+    """
+    Create a mapping between class IDs, names, and normalized forms.
+    
+    Args:
+        class_names: List of class names from YAML
+        
+    Returns:
+        dict: Mapping of various label forms to canonical normalized form
+    """
+    mapping = {}
+    
+    for idx, name in enumerate(class_names):
+        normalized = normalize_label(name)
+        
+        # Map class_ID -> normalized name
+        mapping[f"class_{idx}"] = normalized
+        
+        # Map class ID number -> normalized name
+        mapping[str(idx)] = normalized
+        
+        # Map original name -> normalized
+        mapping[name.lower()] = normalized
+        
+        # Map normalized -> normalized (identity)
+        mapping[normalized] = normalized
+    
+    return mapping
+
+def labels_match(label1, label2, label_mapping=None):
+    """
+    Check if two labels match, considering various naming conventions.
+    
+    Args:
+        label1: First label (e.g., "Green Light", "class_0")
+        label2: Second label (e.g., "green_light", "Green Light")
+        label_mapping: Optional mapping dict from create_label_mapping
+        
+    Returns:
+        bool: True if labels represent the same class
+    """
+    norm1 = normalize_label(label1)
+    norm2 = normalize_label(label2)
+    
+    # Direct match
+    if norm1 == norm2:
+        return True
+    
+    # If we have a mapping, resolve both and compare
+    if label_mapping:
+        resolved1 = label_mapping.get(norm1, norm1)
+        resolved2 = label_mapping.get(norm2, norm2)
+        return resolved1 == resolved2
+    
+    return False
 
 def save_object(filepath, metadata, graph, keypoints, descriptors):
     """
