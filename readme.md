@@ -1,12 +1,12 @@
-# 🖼️ Görüntü Sınıflandırma - Image Processing
+# Görüntü Sınıflandırma - Image Processing
 
 **Deep Learning kullanmadan**, geleneksel görüntü işleme yöntemleriyle görüntü sınıflandırma projesi.
 
-## 📌 Proje Hakkında
+## Proje Hakkında
 
 Bu proje, Image Processing dersi kapsamında hazırlanmış bir görüntü sınıflandırma sistemidir. Derin öğrenme (CNN, Neural Network vb.) yerine klasik görüntü işleme teknikleri kullanılarak özellik çıkarımı yapılır ve bu özellikler üzerinden sınıflandırma gerçekleştirilir.
 
-## 🔧 Kullanılan Yöntemler
+## Kullanılan Yöntemler
 
 ### Özellik Çıkarma (Feature Extraction)
 
@@ -24,28 +24,28 @@ Bu proje, Image Processing dersi kapsamında hazırlanmış bir görüntü sın�
 |---------------|----------|
 | **KNN** | K-En Yakın Komşu (k=5, weighted distance) |
 
-## 📁 Proje Yapısı
+## Proje Yapısı
 
 ```
 image-project/
 │
-├── data/                    # Veri seti klasörü
-│   ├── kedi/               # Sınıf 1
-│   │   ├── kedi1.jpg
-│   │   └── kedi2.jpg
-│   ├── araba/              # Sınıf 2
-│   │   └── araba1.jpg
-│   └── el/                 # Sınıf 3
-│       └── el1.jpg
+├── data/ # Veri seti klasörü
+│ ├── kedi/ # Sınıf 1
+│ │ ├── kedi1.jpg
+│ │ └── kedi2.jpg
+│ ├── araba/ # Sınıf 2
+│ │ └── araba1.jpg
+│ └── el/ # Sınıf 3
+│ └── el1.jpg
 │
-├── feature_extractor.py    # Özellik çıkarma modülü
-├── classifier.py           # Sınıflandırma modülü
-├── main.py                 # Ana uygulama
-├── requirements.txt        # Bağımlılıklar
-└── README.md              # Bu dosya
+├── feature_extractor.py # Özellik çıkarma modülü
+├── classifier.py # Sınıflandırma modülü
+├── main.py # Ana uygulama
+├── requirements.txt # Bağımlılıklar
+└── README.md # Bu dosya
 ```
 
-## 🚀 Kurulum
+## Kurulum
 
 ### 1. Gereksinimleri Yükleyin
 
@@ -60,12 +60,12 @@ pip install -r requirements.txt
 ```
 data/
 ├── kedi/
-│   ├── img1.jpg
-│   ├── img2.jpg
-│   └── ...
+│ ├── img1.jpg
+│ ├── img2.jpg
+│ └── ...
 ├── araba/
-│   ├── img1.jpg
-│   └── ...
+│ ├── img1.jpg
+│ └── ...
 └── el/
     ├── img1.jpg
     └── ...
@@ -73,7 +73,7 @@ data/
 
 **Not:** Her sınıfta en az 10-20 görüntü olması önerilir.
 
-## 💻 Kullanım
+## Kullanım
 
 ### Model Eğitimi
 
@@ -131,7 +131,7 @@ python main.py visualize --image test.jpg --output features.png
 python main.py info
 ```
 
-## 📊 Çıktı Örneği
+## Çıktı Örneği
 
 ```
 ==================================================
@@ -142,14 +142,14 @@ Doğruluk (Accuracy): 87.50%
 
 Sınıflandırma Raporu:
 --------------------------------------------------
-              precision    recall  f1-score   support
+              precision recall f1-score support
 
-        kedi       0.90      0.85      0.87        20
-       araba       0.85      0.90      0.87        20
-          el       0.88      0.88      0.88        20
+        kedi 0.90 0.85 0.87 20
+       araba 0.85 0.90 0.87 20
+          el 0.88 0.88 0.88 20
 
-    accuracy                           0.88        60
-   macro avg       0.88      0.88      0.88        60
+    accuracy 0.88 60
+   macro avg 0.88 0.88 0.88 60
 
 ==================================================
 CROSS-VALIDATION (5-Fold)
@@ -158,7 +158,7 @@ Skorlar: [0.85 0.88 0.87 0.89 0.86]
 Ortalama: 87.00% (+/- 3.12%)
 ```
 
-## 📖 Yöntemlerin Açıklamaları
+## Yöntemlerin Açıklamaları
 
 ### 1. HOG (Histogram of Oriented Gradients)
 
@@ -195,7 +195,7 @@ Her piksel için:
 Görüntünün momentleri üzerinden hesaplanan 7 değişmez özellik:
 
 - **Translation invariant:** Ötelemeye karşı bağımsız
-- **Scale invariant:** Ölçeğe karşı bağımsız  
+- **Scale invariant:** Ölçeğe karşı bağımsız
 - **Rotation invariant:** Dönmeye karşı bağımsız
 
 **Avantaj:** Şekil tanıma için ideal.
@@ -210,7 +210,7 @@ Görüntünün momentleri üzerinden hesaplanan 7 değişmez özellik:
 - Gradient magnitude histogramı
 - Gradient direction histogramı
 
-## 🎯 İpuçları
+## İpuçları
 
 1. **Veri Seti:**
    - Her sınıfta eşit sayıda görüntü olmasına dikkat edin
@@ -226,13 +226,13 @@ Görüntünün momentleri üzerinden hesaplanan 7 değişmez özellik:
    - Daha detaylı özellikler için 256x256 deneyin
    - Hız öncelikliyse 64x64 kullanın
 
-## 📚 Referanslar
+## Referanslar
 
 - Dalal, N., & Triggs, B. (2005). Histograms of oriented gradients for human detection.
 - Ojala, T., Pietikainen, M., & Maenpaa, T. (2002). Multiresolution gray-scale and rotation invariant texture classification with local binary patterns.
 - Hu, M. K. (1962). Visual pattern recognition by moment invariants.
 
-## 📝 Lisans
+## Lisans
 
 Bu proje eğitim amaçlı hazırlanmıştır.
 
