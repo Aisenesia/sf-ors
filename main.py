@@ -244,7 +244,7 @@ def demo_mode(args):
         try:
             result = classifier.predict(user_input)
             
-            print(f"\n  ➤ TAHMİN: {result['predicted_class'].upper()}")
+            print(f"\n  -> TAHMİN: {result['predicted_class'].upper()}")
             
             if result['probabilities']:
                 print("  Olasılıklar:")
@@ -443,7 +443,7 @@ def create_demo_dataset():
             filepath = os.path.join(class_dir, f'{class_name}_{i+1}.png')
             cv2.imwrite(filepath, img)
         
-        print(f"  ✓ {class_name}: 10 görüntü oluşturuldu")
+        print(f"   {class_name}: 10 görüntü oluşturuldu")
     
     print("\nDemo veri seti hazır!")
 
