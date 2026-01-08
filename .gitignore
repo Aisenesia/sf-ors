@@ -1,8 +1,4 @@
+test/
 data/
-src/__pycache__/
-*.jpg
-*.png
-train
-val
-test
-*.yml
+*.pkl
+__pycache__

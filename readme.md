@@ -1,166 +1,242 @@
-# **Project Title: Structural & Feature-Based Object Recognition System (SF-ORS)**
+# 🖼️ Görüntü Sınıflandırma - Image Processing
 
-## **1. Project Overview**
+**Deep Learning kullanmadan**, geleneksel görüntü işleme yöntemleriyle görüntü sınıflandırma projesi.
 
-**Goal:** To build a computer vision system capable of recognizing specific objects (e.g., a mouse, a stapler) by analyzing their topological structure (skeleton) and surface texture (features) without the use of Neural Networks or Deep Learning.
+## 📌 Proje Hakkında
 
-**Core Philosophy:** The system treats object recognition as a two-part problem:
+Bu proje, Image Processing dersi kapsamında hazırlanmış bir görüntü sınıflandırma sistemidir. Derin öğrenme (CNN, Neural Network vb.) yerine klasik görüntü işleme teknikleri kullanılarak özellik çıkarımı yapılır ve bu özellikler üzerinden sınıflandırma gerçekleştirilir.
 
-1. **Macro-Structure:** "Does the shape look right?" (Handled by Skeleton Graphs).
+## 🔧 Kullanılan Yöntemler
 
-2. **Micro-Detail:** "Does the texture match?" (Handled by Feature Descriptors).
+### Özellik Çıkarma (Feature Extraction)
 
+| Yöntem | Açıklama | Kullanım Alanı |
+|--------|----------|----------------|
+| **HOG** (Histogram of Oriented Gradients) | Kenar ve gradient yönelimlerini hesaplar | Nesne şekli tanıma |
+| **Color Histograms** | BGR ve HSV renk uzaylarında histogram | Renk dağılımı analizi |
+| **LBP** (Local Binary Patterns) | Piksellerin komşularıyla karşılaştırması | Doku (texture) analizi |
+| **Hu Moments** | 7 adet şekil momenti | Ölçek/dönme bağımsız şekil |
+| **Edge Features** | Canny ve Sobel kenar dedeksiyonu | Kenar yoğunluğu ve yönü |
 
-## **2. System Architecture**
+### Sınıflandırıcı (Classifier)
 
-The workflow is divided into two distinct pipelines: **The Trainer** (Offline) and **The Inferencer** (Real-time/Runtime).
+| Sınıflandırıcı | Açıklama |
+|---------------|----------|
+| **KNN** | K-En Yakın Komşu (k=5, weighted distance) |
 
+## 📁 Proje Yapısı
 
-### **2.1 The Training Pipeline (Model Creation)**
+```
+image-project/
+│
+├── data/                    # Veri seti klasörü
+│   ├── kedi/               # Sınıf 1
+│   │   ├── kedi1.jpg
+│   │   └── kedi2.jpg
+│   ├── araba/              # Sınıf 2
+│   │   └── araba1.jpg
+│   └── el/                 # Sınıf 3
+│       └── el1.jpg
+│
+├── feature_extractor.py    # Özellik çıkarma modülü
+├── classifier.py           # Sınıflandırma modülü
+├── main.py                 # Ana uygulama
+├── requirements.txt        # Bağımlılıklar
+└── README.md              # Bu dosya
+```
 
-_Input:_ A clear image of the target object (ideally against a plain background).
+## 🚀 Kurulum
 
-1. **Preprocessing:** Noise reduction and Contrast Limited Adaptive Histogram Equalization (CLAHE).
+### 1. Gereksinimleri Yükleyin
 
-2. **Segmentation:** Extracting the Foreground from the Background (ROI - Region of Interest).
+```bash
+pip install -r requirements.txt
+```
 
-3. **Skeletonization:** Reducing the ROI to a 1-pixel wide medial axis.
+### 2. Veri Setini Hazırlayın
 
-4. **Graph Generation:** Converting pixels into a mathematical Graph (Nodes & Edges).
+`data/` klasörü içinde her sınıf için ayrı bir klasör oluşturun:
 
-5. **Feature Extraction:** Detecting interest points (Keypoints & Descriptors) within the ROI.
+```
+data/
+├── kedi/
+│   ├── img1.jpg
+│   ├── img2.jpg
+│   └── ...
+├── araba/
+│   ├── img1.jpg
+│   └── ...
+└── el/
+    ├── img1.jpg
+    └── ...
+```
 
-6. **Serialization:** Saving the Graph and Features into a .json or .pkl file.
+**Not:** Her sınıfta en az 10-20 görüntü olması önerilir.
 
+## 💻 Kullanım
 
-### **2.2 The Inference Pipeline (Recognition)**
+### Model Eğitimi
 
-_Input:_ A live video feed or a query image.
+```bash
+# Varsayılan (SVM) ile eğitim
+python main.py train --data data/
 
-1. **Candidate Extraction:** Rapidly finding potential objects in the scene.
+# Belirli sınıflandırıcı ile
+python main.py train --data data/ --classifier knn
 
-2. **Graph Matching:** Comparing the candidate's skeleton to the database of known skeletons.
+# Tüm sınıflandırıcıları karşılaştır
+python main.py train --data data/ --compare
 
-3. **Feature Verification:** If the skeleton is a match, verify the surface details using descriptor matching.
+# Özel görüntü boyutu ile
+python main.py train --data data/ --size 64
+```
 
-4. **Voting/Scoring:** Calculating a final confidence score.
+### Tahmin Yapma
 
+```bash
+# Tek görüntü tahmini
+python main.py predict --image test.jpg
 
-## **3. Technical Specifications & Algorithms**
+# Görüntüyü göstererek
+python main.py predict --image test.jpg --show
 
-### **3.1 Preprocessing & Segmentation**
+# Farklı model ile
+python main.py predict --image test.jpg --model model_knn.pkl
+```
 
-Since we cannot use Mask-RCNN (Deep Learning), we rely on classic segmentation.
+### Toplu Tahmin
 
-- **Algorithm:** **GrabCut** (Iterative Graph Cut).
+```bash
+python main.py batch --folder test_images/
+```
 
-* _User Interaction:_ The user draws a rectangle around the object to initialize the GrabCut algorithm.
+### İnteraktif Demo
 
-- **Fallback:** **Color Thresholding** (HSV Space) if the object has a distinct color.
+```bash
+python main.py demo
+```
 
+### Özellik Görselleştirme
 
-### **3.2 Skeletonization (The "Mesh" Replacement)**
+```bash
+python main.py visualize --image test.jpg
 
-Instead of a 3D mesh, we generate a topological skeleton.
+# Dosyaya kaydet
+python main.py visualize --image test.jpg --output features.png
+```
 
-- **Library:** scikit-image (function: morphology.skeletonize).
+### Proje Bilgisi
 
-- **Process:**
+```bash
+python main.py info
+```
 
-1. Binary Mask Input (from Segmentation).
+## 📊 Çıktı Örneği
 
-2. Apply morphological thinning until lines are 1 pixel wide.
+```
+==================================================
+TEST SONUÇLARI
+==================================================
 
+Doğruluk (Accuracy): 87.50%
 
-### **3.3 Graph Conversion**
+Sınıflandırma Raporu:
+--------------------------------------------------
+              precision    recall  f1-score   support
 
-Converting the skeleton image into a queryable data structure.
+        kedi       0.90      0.85      0.87        20
+       araba       0.85      0.90      0.87        20
+          el       0.88      0.88      0.88        20
 
-- **Nodes:** Defined as pixels with:
+    accuracy                           0.88        60
+   macro avg       0.88      0.88      0.88        60
 
-* 1 Neighbor (Endpoint).
+==================================================
+CROSS-VALIDATION (5-Fold)
+==================================================
+Skorlar: [0.85 0.88 0.87 0.89 0.86]
+Ortalama: 87.00% (+/- 3.12%)
+```
 
-* 3+ Neighbors (Junction/Intersection).
+## 📖 Yöntemlerin Açıklamaları
 
-- **Edges:** The path distance (in pixels) connecting two nodes.
+### 1. HOG (Histogram of Oriented Gradients)
 
-- **Normalization:** _Crucial Step._ All edge lengths must be normalized (0.0 to 1.0) relative to the longest edge in the graph to ensure the system works regardless of whether the camera is close or far.
+HOG, görüntüdeki yerel gradient (türev) yönelimlerinin dağılımını hesaplar:
 
+1. Görüntü hücrelere (8x8 piksel) bölünür
+2. Her hücre için gradient magnitude ve direction hesaplanır
+3. 9 yönelim kutusuna (0°-180°) histogram oluşturulur
+4. Bloklar halinde normalize edilir
 
-### **3.4 Feature Detection**
+**Avantaj:** Nesne şeklini iyi yakalar, aydınlatma değişimlerine dayanıklı.
 
-- **Algorithm:** **ORB (Oriented FAST and Rotated BRIEF)**.
+### 2. Color Histogram
 
-* _Why:_ It is rotation invariant, scale invariant, and much faster than SIFT.
+Her renk kanalı için piksel değerlerinin dağılımını hesaplar:
 
-- **Data:** We store (x, y) keypoints and the 32-byte binary descriptor for each point.
+- **BGR:** Blue, Green, Red kanalları (0-255)
+- **HSV:** Hue, Saturation, Value (daha robust)
 
+**Avantaj:** Renk bazlı sınıflandırma için çok etkili.
 
-### **3.5 Matching Logic (The "Brain")**
+### 3. LBP (Local Binary Pattern)
 
-The final score is a weighted average: Final\_Score = (0.6 \* Shape\_Score) + (0.4 \* Texture\_Score)
+Her piksel için:
+1. Merkez pikselin komşuları (8 veya daha fazla) alınır
+2. Her komşu, merkez ile karşılaştırılır (büyükse 1, değilse 0)
+3. Binary sayı elde edilir (örn: 11010010)
+4. Tüm görüntü için histogram oluşturulur
 
-- **Shape Matching:** Use **Graph Edit Distance (GED)** or **Spectral Matching**.
+**Avantaj:** Doku tanıma, yüz tanıma için çok etkili.
 
-* _Logic:_ Calculate the "cost" to transform the Query Graph into the Saved Graph.
+### 4. Hu Moments
 
-- **Texture Matching:** **Hamming Distance** (for ORB).
+Görüntünün momentleri üzerinden hesaplanan 7 değişmez özellik:
 
-* _Geometric Verification:_ Use **RANSAC** to check if the matched points align with a valid perspective transformation.
+- **Translation invariant:** Ötelemeye karşı bağımsız
+- **Scale invariant:** Ölçeğe karşı bağımsız  
+- **Rotation invariant:** Dönmeye karşı bağımsız
 
+**Avantaj:** Şekil tanıma için ideal.
 
-## **4. Data Structure (The "Save File")**
+### 5. Edge Detection
 
-Each "Trained" object is saved as a JSON file.
+- **Canny:** İki eşikli kenar dedeksiyonu
+- **Sobel:** X ve Y yönünde gradient hesaplama
 
-**Filename:** logitech\_mouse\_top\_view\.json
+Çıkarılan özellikler:
+- Kenar yoğunluğu (edge density)
+- Gradient magnitude histogramı
+- Gradient direction histogramı
 
-{\
-  "meta": {\
-    "label": "logitech\_mouse",\
-    "viewpoint": "top",\
-    "date\_created": "2023-10-27"\
-  },\
-  "structure": {\
-    "node\_count": 4,\
-    "edge\_count": 3,\
-    "topology\_signature": \[ \[0,1,0.5], \[1,2,1.0], \[1,3,0.2] ]\
-    // Format: \[NodeA\_ID, NodeB\_ID, Normalized\_Weight]\
-  },\
-  "features": {\
-    "keypoints": \[\[120, 45], \[130, 48], ...],\
-    "descriptors": "base64\_encoded\_numpy\_array\_string"\
-  }\
-}
+## 🎯 İpuçları
 
+1. **Veri Seti:**
+   - Her sınıfta eşit sayıda görüntü olmasına dikkat edin
+   - En az 20-30 görüntü/sınıf ile başlayın
+   - Çeşitli açı ve aydınlatma koşullarında görüntüler ekleyin
 
-## **5. Implementation Roadmap**
+2. **Model Seçimi:**
+   - Küçük veri setlerinde KNN iyi çalışır
+   - Büyük veri setlerinde SVM tercih edin
 
-1. **Milestone 1: The Vision Tool**
+3. **Görüntü Boyutu:**
+   - Varsayılan 128x128 çoğu durum için yeterli
+   - Daha detaylı özellikler için 256x256 deneyin
+   - Hız öncelikliyse 64x64 kullanın
 
-- Build a script that takes an image, runs GrabCut, and displays the binary mask.
+## 📚 Referanslar
 
-2. **Milestone 2: The Skeletonizer**
+- Dalal, N., & Triggs, B. (2005). Histograms of oriented gradients for human detection.
+- Ojala, T., Pietikainen, M., & Maenpaa, T. (2002). Multiresolution gray-scale and rotation invariant texture classification with local binary patterns.
+- Hu, M. K. (1962). Visual pattern recognition by moment invariants.
 
-- Take the mask, run skeletonize, and visualize the stick figure on top of the original image.
+## 📝 Lisans
 
-3. **Milestone 3: The Graph Parser**
+Bu proje eğitim amaçlı hazırlanmıştır.
 
-- Write the logic to parse the skeleton pixels into a NetworkX graph object.
+---
 
-4. **Milestone 4: The Storage System**
+**Image Processing Dersi Projesi** | 2026
 
-- Implement save\_object() and load\_object() functions.
-
-5. **Milestone 5: The Matcher**
-
-- Implement the comparison logic. Start with simple images, then move to video.
-
-
-## **6. Known Limitations (Risk Analysis)**
-
-- **Occlusion:** If the skeleton is broken (e.g., your hand covers half the mouse), the Graph Topology changes drastically, causing the match to fail.
-
-- **Viewpoint:** A skeleton generated from the side looks different than from the top. You must train multiple views per object.
-
-- **Lighting:** GrabCut requires decent contrast. Dark objects on dark tables will fail segmentation.
